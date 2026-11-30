@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -38,7 +39,7 @@ func newAuditHandlerTestRouter(svc interfaces.AuditLogService) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(middleware.ErrorHandler())
-	h := NewAuditLogHandler(svc, nil)
+	h := NewAuditLogHandler(svc, nil, nil)
 	r.GET("/tenants/:id/audit-log", h.ListTenantAuditLog)
 	return r
 }
@@ -177,7 +178,7 @@ func newKBActivityHandlerTestRouter(
 		c.Request = c.Request.WithContext(ctx)
 		c.Next()
 	})
-	h := NewAuditLogHandler(svc, nil)
+	h := NewAuditLogHandler(svc, nil, nil)
 	r.GET("/knowledge-bases/:id/activity", h.ListKnowledgeBaseActivity)
 	return r
 }
@@ -246,7 +247,7 @@ func newSystemAuditHandlerTestRouter(svc interfaces.AuditLogService) *gin.Engine
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(middleware.ErrorHandler())
-	h := NewAuditLogHandler(svc, nil)
+	h := NewAuditLogHandler(svc, nil, nil)
 	r.GET("/system/admin/audit-log", h.ListSystemAuditLog)
 	return r
 }
@@ -406,5 +407,43 @@ func TestSystemAuditLogHandler_ServiceErrorReturns500(t *testing.T) {
 	}
 	if w.Body.Len() == 0 {
 		t.Fatalf("expected non-empty error body for drawer alert")
+	}
+}
+
+type stubActorNames struct {
+	interfaces.UserService
+	byID map[string]*types.User
+}
+
+func (s *stubActorNames) GetUserByID(_ context.Context, id string) (*types.User, error) {
+	if u, ok := s.byID[id]; ok {
+		return u, nil
+	}
+	return nil, errors.New("user not found")
+}
+
+func TestEnrichActorNamesUsesDisplayNameAndFallsBack(t *testing.T) {
+	h := NewAuditLogHandler(nil, nil, &stubActorNames{byID: map[string]*types.User{
+		"u-1": {ID: "u-1", Username: "uat-a"},
+		"u-2": {ID: "u-2", Email: "fallback@example.com"},
+	}})
+	entries := []*types.AuditLog{
+		{ActorUserID: "u-1"},
+		{ActorUserID: "u-2"},
+		{ActorUserID: "u-missing"},
+		{ActorUserID: ""},
+	}
+	h.enrichActorNames(context.Background(), entries)
+	if entries[0].ActorName != "uat-a" {
+		t.Fatalf("expected username, got %q", entries[0].ActorName)
+	}
+	if entries[1].ActorName != "fallback@example.com" {
+		t.Fatalf("expected email fallback, got %q", entries[1].ActorName)
+	}
+	if entries[2].ActorName != "" {
+		t.Fatalf("missing user must not invent a name, got %q", entries[2].ActorName)
+	}
+	if entries[3].ActorName != "" {
+		t.Fatalf("empty actor id must stay empty, got %q", entries[3].ActorName)
 	}
 }

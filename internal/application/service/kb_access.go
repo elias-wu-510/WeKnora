@@ -278,6 +278,16 @@ func (s *kbAccessService) RevokeShareLink(ctx context.Context, kbID, linkID, act
 }
 
 // ResolveJoinToken returns the public preview for a join token.
+// PurgeArtifactsForKB removes invitation and share-link rows that belonged to
+// a knowledge base which is being deleted. Knowledge bases are soft-deleted, so
+// no database cascade fires; DeleteKnowledgeBase calls this hook explicitly.
+func (s *kbAccessService) PurgeArtifactsForKB(ctx context.Context, kbID string) error {
+	if err := s.invitations.DeleteByKB(ctx, kbID); err != nil {
+		return err
+	}
+	return s.links.DeleteByKB(ctx, kbID)
+}
+
 func (s *kbAccessService) ResolveJoinToken(
 	ctx context.Context, token string,
 ) (*types.KBJoinPreview, error) {

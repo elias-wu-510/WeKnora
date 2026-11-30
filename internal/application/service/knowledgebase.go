@@ -55,6 +55,8 @@ type knowledgeBaseService struct {
 	// tagRepo resolves caller-supplied tag filters into knowledge IDs; see
 	// resolveTagFilterKnowledgeIDs in knowledgebase_search.go.
 	tagRepo interfaces.KnowledgeTagRepository
+	// accessCleaner removes invitation/share-link rows when a KB is deleted.
+	accessCleaner interfaces.KBAccessArtifactCleaner
 }
 
 // NewKnowledgeBaseService creates a new knowledge base service
@@ -870,6 +872,13 @@ func (s *knowledgeBaseService) applyUserKBPins(
 // DeleteKnowledgeBase deletes a knowledge base by its ID
 // This method marks the knowledge base as deleted and enqueues an async task
 // to handle the heavy cleanup operations (embeddings, chunks, files, graph data)
+// SetKBAccessArtifactCleaner wires the invitation/share-link cleanup hook.
+// It is set by the container after both services are constructed so the
+// constructor signature (and every test fake) stays unchanged.
+func (s *knowledgeBaseService) SetKBAccessArtifactCleaner(c interfaces.KBAccessArtifactCleaner) {
+	s.accessCleaner = c
+}
+
 func (s *knowledgeBaseService) DeleteKnowledgeBase(ctx context.Context, id string) error {
 	if id == "" {
 		logger.Error(ctx, "Knowledge base ID is empty")
@@ -931,6 +940,14 @@ func (s *knowledgeBaseService) DeleteKnowledgeBase(ctx context.Context, id strin
 	// dangling membership rows behind.
 	if delErr := s.repo.DeleteKBMembersByKB(ctx, id); delErr != nil {
 		logger.Warnf(ctx, "Failed to delete KB members for knowledge base %s: %v", id, delErr)
+	}
+	// Step 1a2: Purge invitation and share-link rows; they are addressed by KB
+	// id and become unreachable (404) once the KB is gone, but leaving them
+	// behind clutters the admin surface and audit joins.
+	if s.accessCleaner != nil {
+		if delErr := s.accessCleaner.PurgeArtifactsForKB(ctx, id); delErr != nil {
+			logger.Warnf(ctx, "Failed to purge KB invitation/share-link rows for %s: %v", id, delErr)
+		}
 	}
 
 	// Step 1b: Remove all organization shares for this KB so org settings no longer show them

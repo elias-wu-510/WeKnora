@@ -25,6 +25,8 @@ type KBInvitationRepository interface {
 	// ExpirePending flips every overdue pending invitation to expired and
 	// returns how many rows changed. An empty kbID covers all knowledge bases.
 	ExpirePending(ctx context.Context, kbID string, now time.Time) (int64, error)
+	// DeleteByKB hard-deletes every invitation for a removed knowledge base.
+	DeleteByKB(ctx context.Context, kbID string) error
 }
 
 // KBShareLinkRepository persists link-addressed viewer grants.
@@ -39,6 +41,16 @@ type KBShareLinkRepository interface {
 	// IncrementUse records one successful redemption atomically: it bumps
 	// use_count, stamps last_used_at, and refreshes updated_at.
 	IncrementUse(ctx context.Context, id string, now time.Time) error
+	// DeleteByKB hard-deletes every share link for a removed knowledge base.
+	DeleteByKB(ctx context.Context, kbID string) error
+}
+
+// KBAccessArtifactCleaner removes invitation and share-link rows that point at
+// a knowledge base which is being deleted. Knowledge bases are soft-deleted,
+// so database-level cascades never fire; the owner service calls this hook to
+// avoid leaving dangling rows behind.
+type KBAccessArtifactCleaner interface {
+	PurgeArtifactsForKB(ctx context.Context, kbID string) error
 }
 
 // KBAccessService manages the two knowledge-base join flows and resolves the

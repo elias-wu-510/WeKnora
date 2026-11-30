@@ -631,6 +631,21 @@ func BuildContainer(container *dig.Container) *dig.Container {
 		cleaner.Promote("BrowserSkill")
 	}))
 
+	// Knowledge bases are soft-deleted, so wire the invitation/share-link purge
+	// hook after every provider exists: resolving KnowledgeBaseService earlier
+	// would force its dependencies before they are registered.
+	must(container.Invoke(func(kb interfaces.KnowledgeBaseService, access interfaces.KBAccessService) {
+		cleaner, ok := access.(interfaces.KBAccessArtifactCleaner)
+		if !ok {
+			return
+		}
+		if setter, ok := kb.(interface {
+			SetKBAccessArtifactCleaner(interfaces.KBAccessArtifactCleaner)
+		}); ok {
+			setter.SetKBAccessArtifactCleaner(cleaner)
+		}
+	}))
+
 	logger.Infof(ctx, "[Container] Container initialization completed successfully")
 	return container
 }

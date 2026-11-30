@@ -23,13 +23,45 @@ type AuditLogHandler struct {
 	// kbService resolves the caller's explicit kb_members role so a per-KB
 	// admin can read the activity feed without being a workspace admin.
 	kbService interfaces.KnowledgeBaseService
+	// userService resolves actor display names for the activity feed; nil is
+	// tolerated so unit tests can construct the handler without a user store.
+	userService interfaces.UserService
 }
 
 // NewAuditLogHandler constructs the handler.
 func NewAuditLogHandler(
 	auditService interfaces.AuditLogService, kbService interfaces.KnowledgeBaseService,
+	userService interfaces.UserService,
 ) *AuditLogHandler {
-	return &AuditLogHandler{auditService: auditService, kbService: kbService}
+	return &AuditLogHandler{auditService: auditService, kbService: kbService, userService: userService}
+}
+
+// enrichActorNames fills ActorName on a page of entries. Names are looked up at
+// most once per distinct actor id per page; failures leave the id as fallback.
+func (h *AuditLogHandler) enrichActorNames(ctx context.Context, entries []*types.AuditLog) {
+	if h == nil || h.userService == nil || len(entries) == 0 {
+		return
+	}
+	cache := make(map[string]string, len(entries))
+	for _, entry := range entries {
+		if entry == nil || entry.ActorUserID == "" {
+			continue
+		}
+		name, ok := cache[entry.ActorUserID]
+		if !ok {
+			user, err := h.userService.GetUserByID(ctx, entry.ActorUserID)
+			if err == nil && user != nil {
+				name = user.Username
+				if name == "" {
+					name = user.Email
+				}
+			}
+			cache[entry.ActorUserID] = name
+		}
+		if name != "" {
+			entry.ActorName = name
+		}
+	}
 }
 
 // auditLogListResponse is the response envelope for ListTenantAuditLog. The
@@ -100,6 +132,7 @@ func (h *AuditLogHandler) ListTenantAuditLog(c *gin.Context) {
 	// next_cursor is the smallest id in the page (since rows are sorted
 	// id DESC). Empty page ⇒ 0, telling the client there's nothing
 	// older to fetch.
+	h.enrichActorNames(ctx, entries)
 	var nextCursor uint64
 	if n := len(entries); n > 0 {
 		nextCursor = entries[n-1].ID
@@ -168,6 +201,7 @@ func (h *AuditLogHandler) ListKnowledgeBaseActivity(c *gin.Context) {
 		c.Error(errors.NewInternalServerError(err.Error()))
 		return
 	}
+	h.enrichActorNames(ctx, entries)
 	var nextCursor uint64
 	if n := len(entries); n > 0 {
 		nextCursor = entries[n-1].ID

@@ -24,6 +24,9 @@ export interface AuditLog {
   id: number
   tenant_id: number
   actor_user_id: string
+  // actor_name is resolved by the backend at read time; absent for service
+  // principals or deleted users, in which case the id is the fallback.
+  actor_name?: string
   actor_role: string
   action: AuditAction
   scope_type: string

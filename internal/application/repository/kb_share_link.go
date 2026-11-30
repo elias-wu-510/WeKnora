@@ -86,3 +86,8 @@ func (r *kbShareLinkRepository) IncrementUse(ctx context.Context, id string, now
 			"updated_at":   now,
 		}).Error
 }
+
+// DeleteByKB hard-deletes every share link for a removed knowledge base.
+func (r *kbShareLinkRepository) DeleteByKB(ctx context.Context, kbID string) error {
+	return r.db.WithContext(ctx).Where("kb_id = ?", kbID).Delete(&types.KBShareLink{}).Error
+}

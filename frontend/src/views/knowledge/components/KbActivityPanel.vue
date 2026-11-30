@@ -89,7 +89,7 @@ const detailSummary = (entry: AuditLog) => {
   }
 };
 
-const actorLabel = (entry: AuditLog) => entry.actor_user_id || '系统';
+const actorLabel = (entry: AuditLog) => entry.actor_name || entry.actor_user_id || '系统';
 
 const loadPage = async (reset = false) => {
   if (loading.value || !props.kbId) return;
