@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 
@@ -19,11 +20,16 @@ import (
 // to ordinary members.
 type AuditLogHandler struct {
 	auditService interfaces.AuditLogService
+	// kbService resolves the caller's explicit kb_members role so a per-KB
+	// admin can read the activity feed without being a workspace admin.
+	kbService interfaces.KnowledgeBaseService
 }
 
 // NewAuditLogHandler constructs the handler.
-func NewAuditLogHandler(auditService interfaces.AuditLogService) *AuditLogHandler {
-	return &AuditLogHandler{auditService: auditService}
+func NewAuditLogHandler(
+	auditService interfaces.AuditLogService, kbService interfaces.KnowledgeBaseService,
+) *AuditLogHandler {
+	return &AuditLogHandler{auditService: auditService, kbService: kbService}
 }
 
 // auditLogListResponse is the response envelope for ListTenantAuditLog. The
@@ -139,7 +145,9 @@ func (h *AuditLogHandler) ListKnowledgeBaseActivity(c *gin.Context) {
 	}
 	actorID, _ := types.UserIDFromContext(ctx)
 	role := types.TenantRoleFromContext(ctx)
-	if access.KnowledgeBase.CreatorID != actorID && !role.HasPermission(types.TenantRoleAdmin) {
+	if access.KnowledgeBase.CreatorID != actorID &&
+		!role.HasPermission(types.TenantRoleAdmin) &&
+		!h.isKBMemberAdmin(ctx, kbID, actorID) {
 		c.Error(errors.NewForbiddenError("knowledge base activity requires creator or admin access"))
 		return
 	}
@@ -167,6 +175,15 @@ func (h *AuditLogHandler) ListKnowledgeBaseActivity(c *gin.Context) {
 	c.JSON(http.StatusOK, auditLogListResponse{
 		Success: true, Data: entries, NextCursor: nextCursor,
 	})
+}
+
+// isKBMemberAdmin reports whether the caller holds an explicit kb_members
+// admin grant on the KB.
+func (h *AuditLogHandler) isKBMemberAdmin(ctx context.Context, kbID, userID string) bool {
+	if h == nil || h.kbService == nil || userID == "" {
+		return false
+	}
+	return h.kbService.KBMemberRole(ctx, kbID, userID) == types.KBMemberAdmin
 }
 
 func parseAuditCursor(c *gin.Context) (uint64, int) {

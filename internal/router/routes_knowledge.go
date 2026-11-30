@@ -386,3 +386,41 @@ func RegisterWikiPageRoutes(r *gin.RouterGroup, wikiHandler *handler.WikiPageHan
 		wikiSearch.POST("", wikiHandler.SearchPagesAcross)
 	}
 }
+
+// RegisterKBAccessRoutes wires the knowledge-base join administration surface:
+// email invitations and viewer share links. Authorization mirrors member
+// management: Viewer+ at the workspace level plus a KB read grant, then the
+// handler enforces "KB owner/creator, workspace owner/admin, or kb_members
+// admin" because the grant alone does not imply administration.
+func RegisterKBAccessRoutes(
+	r *gin.RouterGroup, kbAccessHandler *handler.KBAccessHandler, g *rbacGuards,
+) {
+	if kbAccessHandler == nil {
+		return
+	}
+	kb := r.Group("/knowledge-bases")
+	{
+		kb.POST("/:id/invitations", g.Viewer(), g.KBAccessRead("id"), kbAccessHandler.CreateKBInvitation)
+		kb.GET("/:id/invitations", g.Viewer(), g.KBAccessRead("id"), kbAccessHandler.ListKBInvitations)
+		kb.DELETE("/:id/invitations/:invitation_id", g.Viewer(), g.KBAccessRead("id"), kbAccessHandler.RevokeKBInvitation)
+		kb.POST("/:id/share-links", g.Viewer(), g.KBAccessRead("id"), kbAccessHandler.CreateKBShareLink)
+		kb.GET("/:id/share-links", g.Viewer(), g.KBAccessRead("id"), kbAccessHandler.ListKBShareLinks)
+		kb.DELETE("/:id/share-links/:link_id", g.Viewer(), g.KBAccessRead("id"), kbAccessHandler.RevokeKBShareLink)
+	}
+}
+
+// RegisterKBJoinRoutes mounts the public join-link surface.
+//
+// GET /kb-join/:token is listed in middleware.noAuthAPI (GET only) so a
+// logged-out visitor can see which KB a link points at. POST stays behind the
+// standard Viewer+ auth chain: joining always attributes the membership to a
+// concrete user.
+func RegisterKBJoinRoutes(
+	r *gin.RouterGroup, joinHandler *handler.KBJoinHandler, g *rbacGuards,
+) {
+	if joinHandler == nil {
+		return
+	}
+	r.GET("/kb-join/:token", joinHandler.PreviewJoinToken)
+	r.POST("/kb-join/:token", g.Viewer(), joinHandler.AcceptJoinToken)
+}

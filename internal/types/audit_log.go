@@ -183,6 +183,14 @@ const (
 	AuditActionKBShareRemoved           AuditAction = "kb.share_removed"
 	AuditActionWikiContentChanged       AuditAction = "wiki.content_changed"
 
+	// Knowledge-base join surface (W5): email invitations and share links.
+	AuditActionKBInvitationSent     AuditAction = "kb.invitation_sent"
+	AuditActionKBInvitationAccepted AuditAction = "kb.invitation_accepted"
+	AuditActionKBInvitationRevoked  AuditAction = "kb.invitation_revoked"
+	AuditActionKBShareLinkCreated   AuditAction = "kb.share_link_created"
+	AuditActionKBShareLinkRevoked   AuditAction = "kb.share_link_revoked"
+	AuditActionKBShareLinkUsed      AuditAction = "kb.share_link_used"
+
 	AuditActionFAQImportStarted   AuditAction = "faq.import_started"
 	AuditActionFAQImportCompleted AuditAction = "faq.import_completed"
 	AuditActionFAQImportFailed    AuditAction = "faq.import_failed"
