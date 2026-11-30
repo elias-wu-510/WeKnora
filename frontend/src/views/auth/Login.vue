@@ -351,6 +351,7 @@ import { notifyLoginSuccess } from '@/utils/loginNotify'
 import { canRegister } from './registrationPolicy'
 import { newPasswordRules } from '@/utils/passwordPolicy'
 import { afterLoginPath, isCKnowledgeConsole } from '@/utils/ckConsole'
+import { consumePostLoginNext, rememberPostLoginNext } from '@/utils/postLoginRedirect'
 import { getApiBaseUrl } from '@/utils/api-base'
 import ckLogo from '@/assets/img/ck-logo.svg'
 import { Swiper, SwiperSlide } from 'swiper/vue'
@@ -382,6 +383,8 @@ import screenshot4 from '@/assets/img/screenshot-4.svg'
 const isCkConsole = isCKnowledgeConsole()
 const router = useRouter()
 const route = useRoute()
+// 加入页等公开落地会带 ?next=；先暂存，密码登录与 OIDC 回调统一消费。
+rememberPostLoginNext(route.query.next)
 const authStore = useAuthStore()
 const { t, tm, locale } = useI18n()
 const { formatRole, roleIcon } = useRoleLabel()
@@ -609,7 +612,7 @@ const persistLoginResponse = async (response: any, skipRedirect = false) => {
   await authStore.refreshFromAuthMe()
   await nextTick()
   if (skipRedirect) return
-  router.replace(afterLoginPath(authStore.hasValidTenant))
+  router.replace(consumePostLoginNext() || afterLoginPath(authStore.hasValidTenant))
 }
 
 const getBackendOIDCRedirectURI = () => {
@@ -653,6 +656,8 @@ const handleFeishuLogin = () => {
     if (inviteToken.value) {
       sessionStorage.setItem('weknora_pending_invite_token', inviteToken.value)
     }
+    // 登录后回跳目标同样怕丢 query，先落到 sessionStorage。
+    rememberPostLoginNext(route.query.next)
   } catch {
     /* 隐私模式下 sessionStorage 不可写，忽略，不阻塞登录 */
   }
@@ -682,6 +687,7 @@ const handleOIDCLogin = async () => {
     if (inviteToken.value) {
       sessionStorage.setItem('weknora_pending_invite_token', inviteToken.value)
     }
+    rememberPostLoginNext(route.query.next)
     window.location.href = authorizationURL
   } catch (error: any) {
     console.error('OIDC 登录跳转失败:', error)
@@ -850,7 +856,7 @@ onMounted(async () => {
   }
 
   if (authStore.isLoggedIn) {
-    router.replace('/platform/knowledge-bases')
+    router.replace(consumePostLoginNext() || '/platform/knowledge-bases')
     return
   }
 

@@ -8,6 +8,7 @@ import ManualKnowledgeEditor from '@/components/manual-knowledge-editor.vue'
 import UploadConfirmHost from '@/components/UploadConfirmHost.vue'
 import { useAuthStore } from '@/stores/auth'
 import { afterLoginPath, isCKnowledgeConsole } from '@/utils/ckConsole'
+import { consumePostLoginNext } from '@/utils/postLoginRedirect'
 import { useSettingsStore } from '@/stores/settings'
 import { getCurrentUser, userInfoFromApi } from '@/api/auth'
 import { consumePendingTenantSwitchToast } from '@/utils/tenantSwitch'
@@ -116,7 +117,8 @@ const persistOIDCLoginResponse = async (response: any) => {
   }
 
   await nextTick()
-  router.replace(afterLoginPath(authStore.hasValidTenant))
+  // 从加入页/受保护深链登录时优先回到原目标；没有则走默认落点。
+  router.replace(consumePostLoginNext() || afterLoginPath(authStore.hasValidTenant))
 }
 
 const handleGlobalOIDCCallback = async () => {
