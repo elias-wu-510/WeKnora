@@ -84,7 +84,7 @@ const accept = async () => {
     const status = error?.status ?? error?.$httpStatus ?? error?.response?.status ?? 0;
     const rawMessage = String(error?.message || '');
     if (status === 404 || status === 410) {
-      markInvalid('该邀请链接已失效，请联系知识库管理员重新发送。');
+      markInvalid('请联系知识库管理员重新发送邀请，或生成新的分享链接。');
       return;
     }
     errorStatus.value = status;
@@ -118,7 +118,7 @@ const load = async () => {
   } catch (error: any) {
     const status = error?.status ?? 0;
     if (status === 404 || status === 410) {
-      markInvalid(status === 410 ? '链接已失效或被撤销。' : '链接无效或已被删除。');
+      markInvalid(status === 410 ? '请联系知识库管理员重新发送邀请，或生成新的分享链接。' : '请确认链接是否完整，或联系知识库管理员。');
       return;
     }
     errorStatus.value = status;
