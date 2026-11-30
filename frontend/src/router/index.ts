@@ -93,6 +93,13 @@ const router = createRouter({
       meta: { requiresAuth: true, requiresInit: false, requiresTenant: false }
     },
     {
+      // 知识库邀请 / 分享链接落地页：匿名可访问，登录后回跳继续接受。
+      path: "/join/:token",
+      name: "kbJoin",
+      component: () => import("../views/join/KbJoinPage.vue"),
+      meta: { public: true, requiresAuth: false, requiresInit: false }
+    },
+    {
       path: "/join",
       name: "joinOrganization",
       // 重定向到组织列表页，并将 code 参数转换为 invite_code
@@ -301,6 +308,13 @@ let liteDeepLinkRestoreDone = false
 
 // 路由守卫：检查认证状态和系统初始化状态
 router.beforeEach(async (to, from, next) => {
+  // 公开落地页（知识库加入页）必须最先放行：未登录也要能看到库信息，
+  // 不能被后面的会话恢复 / 自动初始化 / 登录跳转改写。
+  if (to.meta.public === true) {
+    next()
+    return
+  }
+
   const authStore = useAuthStore()
 
   // OIDC 回跳登录结果依赖 App.vue 在挂载后消费 URL hash。
